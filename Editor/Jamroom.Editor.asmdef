@@ -1,0 +1,7 @@
+{
+    "name": "Jamroom.Editor",
+    "rootNamespace": "Jamroom",
+    "references": ["Jamroom.Core"],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": false
+}
