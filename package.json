@@ -1,6 +1,6 @@
 {
   "name": "com.maipaengine.jamroom",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "displayName": "Jamroom",
   "description": "Work on the same Unity project with friends in real time. Shares scenes live, plus every asset, script, plugin and package, with no size or seat limits.",
   "unity": "2022.3",

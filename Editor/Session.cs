@@ -297,7 +297,8 @@ namespace Jamroom
             {
                 f.Position = new Vector3(cam[0], cam[1], cam[2]);
                 f.Pivot = new Vector3(cam[3], cam[4], cam[5]);
-                f.Rotation = new Quaternion(cam[6], cam[7], cam[8], cam[9]);
+                // The Scene view's own rotation drifts off unit length, which Unity refuses to draw with.
+                f.Rotation = new Quaternion(cam[6], cam[7], cam[8], cam[9]).normalized;
                 f.Size = cam[10];
             }
             SceneView.RepaintAll();
