@@ -70,7 +70,7 @@ namespace Jamroom
 
         public int EditsApplied { get; private set; }
 
-        static bool Editing => !EditorApplication.isPlayingOrWillChangePlaymode;
+        static bool Editing => Session.Editing;
 
         public LiveScenes(SyncClient syncClient)
         {
@@ -322,7 +322,17 @@ namespace Jamroom
                 Capture(true);
                 Store();
             }
-            else if (change == PlayModeStateChange.EnteredEditMode) TrackOpenScenes(true);
+            else if (change == PlayModeStateChange.EnteredEditMode)
+            {
+                // Anything noted before this moment was about the game's copy of the scene.
+                created.Clear();
+                removed.Clear();
+                restructured.Clear();
+                moved.Clear();
+                reordered.Clear();
+                edited.Clear();
+                TrackOpenScenes(true);
+            }
         }
 
         void OnOpened(Scene scene, OpenSceneMode mode)

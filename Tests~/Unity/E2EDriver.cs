@@ -15,7 +15,7 @@ namespace Jamroom
     static class E2EDriver
     {
         static readonly string Dir = Environment.GetEnvironmentVariable("JAMROOM_E2E");
-        static bool quit;
+        static bool quit, spawning;
 
         static E2EDriver()
         {
@@ -24,9 +24,22 @@ namespace Jamroom
             LiveScenes.Trace = m => File.AppendAllText(Path.Combine(Dir, "trace"), DateTime.Now.ToString("ss.fff ") + m + "\n");
         }
 
+        static void StopFirst()
+        {
+            EditorApplication.update -= StopFirst;
+            EditorApplication.ExitPlaymode();
+            File.AppendAllText(Path.Combine(Dir, "trace"), "stopping: isPlaying=" + EditorApplication.isPlaying + " orWillChange=" + EditorApplication.isPlayingOrWillChangePlaymode + "\n");
+        }
+
         static void Poll()
         {
             if (quit) EditorApplication.Exit(0);
+            if (spawning)
+            {
+                // Like a real game: things keep appearing up to the very end of the playtest.
+                if (EditorApplication.isPlaying) new GameObject("Blood");
+                else spawning = false;
+            }
             var file = Path.Combine(Dir, "cmd");
             if (!File.Exists(file) || EditorApplication.isCompiling || EditorApplication.isUpdating) return;
             string[] c;
@@ -88,7 +101,16 @@ namespace Jamroom
                 case "friend-selection": return string.Join(",", Session.Friends.Values.SelectMany(x => x.Selection.Select(id => Session.Live.FindInScene(x.Scene, id)?.name)));
                 case "refresh": AssetDatabase.Refresh(); return "";
                 case "play": EditorApplication.EnterPlaymode(); return "";
-                case "stop": EditorApplication.ExitPlaymode(); return "";
+                case "stop":
+                    // Ahead of Jamroom's own update, which then runs while the game is on its way out, as it can with the real button.
+                    EditorApplication.update = StopFirst + EditorApplication.update;
+                    return "";
+                case "play-reload":
+                    EditorSettings.enterPlayModeOptionsEnabled = c[1] == "off";
+                    EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload | EnterPlayModeOptions.DisableSceneReload;
+                    return "";
+                case "spawning": spawning = true; return "";
+                case "silent-pos": G(c[1]).transform.position = new Vector3(float.Parse(c[2]), float.Parse(c[3]), float.Parse(c[4])); return "";
                 case "playing": return EditorApplication.isPlaying.ToString();
                 case "has-type": return (TypeCache.GetTypesDerivedFrom<Component>().Any(t => t.Name == c[1])).ToString();
                 case "define": return PlayerSettings.productName;

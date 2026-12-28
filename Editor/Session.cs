@@ -69,8 +69,23 @@ namespace Jamroom
             private set => EditorPrefs.SetString(LastCodePref + ProjectRoot, value);
         }
 
+        static bool playing;
+
+        /// <summary>
+        /// False from the moment Play mode starts until the edited scenes are back. Right after pressing Stop,
+        /// isPlayingOrWillChangePlaymode is already false while the game's objects are still in the scene, so on its
+        /// own it would let them through as edits.
+        /// </summary>
+        public static bool Editing => !playing && !EditorApplication.isPlaying && !EditorApplication.isPlayingOrWillChangePlaymode;
+
         static Session()
         {
+            // Registered before any LiveScenes, so this is up to date when they hear about the same change.
+            EditorApplication.playModeStateChanged += change =>
+            {
+                if (change == PlayModeStateChange.EnteredPlayMode || change == PlayModeStateChange.ExitingPlayMode) playing = true;
+                else if (change == PlayModeStateChange.EnteredEditMode) playing = false;
+            };
             AssemblyReloadEvents.beforeAssemblyReload += () => Close(true);
             EditorApplication.quitting += () => Close(false);
             EditorApplication.update += Update;
@@ -143,7 +158,7 @@ namespace Jamroom
         /// </summary>
         public static void Stop()
         {
-            if (client != null && !EditorApplication.isPlayingOrWillChangePlaymode)
+            if (client != null && Editing)
             {
                 live.Capture();
                 foreach (var scene in live.UnsavedScenes()) UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
@@ -208,7 +223,7 @@ namespace Jamroom
             if (client == null) return;
             while (client.Log.TryDequeue(out var line)) Say(line);
             // Friends' changes wait while the game runs here, and are applied when it stops.
-            if (EditorApplication.isPlayingOrWillChangePlaymode) return;
+            if (!Editing) return;
 
             var now = EditorApplication.timeSinceStartup;
             if (now >= nextCapture)

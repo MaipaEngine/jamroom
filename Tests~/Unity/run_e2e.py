@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
 """End-to-end test: two real Unity editors, two projects, one session.
 
-usage: run_e2e.py <path to Unity executable> <empty work folder> [port] [--gui]
+usage: run_e2e.py <path to Unity executable> <empty work folder> [port] [--gui] [--play=off|on]
 
 --gui opens real editor windows (macOS only), which also catches modal dialogs.
+--play=off or --play=on runs only the Play mode section, without or with Unity's reloads on entering it.
+
+Set JAMROOM_LIBRARY to the Library folder of an earlier run with the same Unity version to skip the slow first import.
 """
 import os, re, shutil, subprocess, sys, time
 
 gui = "--gui" in sys.argv
 if gui: sys.argv.remove("--gui")
+only_play = [x for x in sys.argv if x.startswith("--play=")]
+for x in only_play: sys.argv.remove(x)
 unity, work, port = sys.argv[1], os.path.abspath(sys.argv[2]), sys.argv[3] if len(sys.argv) > 3 else "47911"
 package = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 failures = []
@@ -20,6 +25,8 @@ class Editor:
         os.makedirs(os.path.join(self.root, "Assets")); os.makedirs(os.path.join(self.root, "Packages")); os.makedirs(self.dir)
         with open(os.path.join(self.root, "Packages/manifest.json"), "w") as f:
             f.write('{"dependencies":{"com.unity.modules.physics":"1.0.0","com.unity.modules.audio":"1.0.0","com.unity.modules.jsonserialize":"1.0.0","com.unity.modules.imgui":"1.0.0"}}')
+        library = os.environ.get("JAMROOM_LIBRARY")
+        if library: shutil.copytree(library, os.path.join(self.root, "Library"), symlinks=True, ignore=shutil.ignore_patterns("Jamroom", "*.lock", "SceneBackups"))
         dest = os.path.join(self.root, "Packages/com.maipaengine.jamroom")
         shutil.copytree(package, dest, ignore=shutil.ignore_patterns("*~", ".git"))
         shutil.copy(os.path.join(package, "Tests~/Unity/E2EDriver.cs"), os.path.join(dest, "Editor"))
@@ -88,6 +95,36 @@ def idle(e):
     return s.startswith("Online wants=0 sends=0 ready=True")
 
 
+class Done(Exception): pass
+
+
+def playtests(reloads=("off", "on")):
+    """What the game does to the scene must stay in the game, with and without Unity's reloads on entering Play mode."""
+    a.run("cube", "Enemy"); a.run("cube", "Door"); same("objects for the playtest")
+    for reload in reloads:
+        print(f"Playtests, reload {reload}")
+        for e in (a, b): e.run("play-reload", reload)
+        until(lambda: idle(a) and idle(b))
+        for player, friend, who in ((a, b, "host"), (b, a, "guest")):
+            before = friend.run("dump")
+            for round in range(3):
+                player.run("play"); until(lambda: player.run("playing") == "True")
+                player.run("spawning"); player.run("silent-destroy", "Enemy"); player.run("silent-pos", "Door", "0", "50", "0")
+                time.sleep(0.3 + 0.35 * round) # Stop at different moments of Jamroom's own timers.
+                player.run("stop"); until(lambda: player.run("playing") == "False")
+                time.sleep(1.2); until(lambda: idle(a) and idle(b))
+            check(f"{who}: spawned objects are not shared", "Blood" not in friend.run("dump"))
+            check(f"{who}: spawned objects are gone after the playtest", "Blood" not in player.run("dump"))
+            check(f"{who}: friend's scene is untouched", friend.run("dump") == before)
+            same(f"{who}: scenes equal after three playtests")
+        player.run("play"); until(lambda: player.run("playing") == "True"); player.run("silent-cube", "Blood")
+        friend.run("pos", "Door", "3", "3", "3"); friend.run("cube", "Meanwhile" + reload); time.sleep(1)
+        player.run("stop"); until(lambda: player.run("playing") == "False")
+        until(lambda: idle(a) and idle(b)); same("friend's edits during a playtest arrive afterwards", 30)
+        check("and nothing else does", "Blood" not in a.run("dump") + b.run("dump") and "Meanwhile" + reload in player.run("dump"))
+        player.run("pos", "Door", "0", "0", "0"); same("live edits still work")
+
+
 a, b = Editor("host"), Editor("guest")
 try:
     a.run("status", timeout=240); b.run("status", timeout=240)
@@ -106,6 +143,9 @@ try:
     check("both are idle", until(lambda: idle(a) and idle(b), 60) or print(a.run("status"), "|", b.run("status")))
     same("scenes start equal")
 
+    if only_play:
+        playtests([only_play[0][7:]])
+        raise Done()
     if gui: a.run("window")
     print("Live edits, nothing saved")
     a.run("cube", "Box"); same("new object appears")
@@ -170,6 +210,8 @@ try:
     until(lambda: idle(a) and idle(b), 60); same("edits made during Play mode arrive afterwards", 60)
     a.run("pos", "Unsaved", "1", "1", "1"); same("and it keeps working")
 
+    playtests()
+
     print("Working apart")
     b.run("leave"); a.run("pos", "Crate", "-1", "-2", "-3"); a.run("cube", "WhileAway"); b.write("Assets/Away.txt", "offline")
     b.run("refresh"); b.run("cube", "Stray"); b.run("join", code); until(lambda: idle(a) and idle(b), 60)
@@ -177,6 +219,7 @@ try:
     check("scene edited outside the session is backed up", "Stray" not in b.run("dump") and any("Main.unity" in f for _, _, f in os.walk(b.path("Library/Jamroom/Conflicts"))))
     a.run("save"); until(lambda: idle(a) and idle(b)); same("final save")
     check("final scene files are identical", until(lambda: a.read("Assets/Main.unity") == b.read("Assets/Main.unity")))
+except Done: pass
 except TooManyFailures: print("Stopping early")
 finally:
     for e in (a, b):

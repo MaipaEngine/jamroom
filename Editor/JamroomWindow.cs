@@ -35,7 +35,7 @@ namespace Jamroom
         void DrawStart()
         {
             Session.UserName = EditorGUILayout.TextField("Your name", Session.UserName);
-            using (new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(Session.UserName) || EditorApplication.isPlayingOrWillChangePlaymode))
+            using (new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(Session.UserName) || !Session.Editing))
             {
                 EditorGUILayout.Space();
                 EditorGUILayout.LabelField("Start a session", EditorStyles.boldLabel);
@@ -130,7 +130,7 @@ namespace Jamroom
 
             EditorGUILayout.Space();
             if (Directory.Exists(client.ConflictsDir) && GUILayout.Button("Show Conflicts folder")) EditorUtility.RevealInFinder(client.ConflictsDir);
-            using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
+            using (new EditorGUI.DisabledScope(!Session.Editing))
                 if (GUILayout.Button(new GUIContent(Session.Hosting ? "Save scenes and stop hosting" : "Save scenes and leave"))) Session.Stop();
         }
 
