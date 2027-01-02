@@ -7,7 +7,7 @@ Work on the same Unity project with your friends, at the same time.
 - **No limits.** No cap on people, files, file size or plugins, and no account. The project lives on your own computers, so your disk and connection are the only limits.
 - **See each other.** Friends' cameras and selections show up in the Scene view, and you can jump to where someone is looking.
 
-Unity 2022.3 or newer. Tested on 2022.3 and 6000.7, on macOS.
+Unity 2022.3 or newer. Tested on 2022.3 and 6000.7, on macOS & Windows.
 
 ## Install
 
